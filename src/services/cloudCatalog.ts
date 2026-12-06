@@ -21,19 +21,14 @@ import type {
   PublishedGameDoc,
 } from '../types';
 
-const CLOUD_GAMES_CACHE_KEY = 'skgz_cloud_games_cache_v1';
-const PORTAL_SETTINGS_CACHE_KEY = 'skgz_portal_settings_cache_v1';
-
-const VALID_CATEGORIES = new Set<PublishedGameDoc['category']>([
-  '3D Action',
-  'Racing & Drift',
-  'Arcade & Reflex',
-  '2-Player',
-]);
+const CLOUD_GAMES_CACHE_KEY = 'skgz_cloud_games_cache_v2';
+const PORTAL_SETTINGS_CACHE_KEY = 'skgz_portal_settings_cache_v2';
 
 const DEFAULT_PORTAL_SETTINGS: PortalRemoteSettings = {
+  announcementBanner: '',
   welcomeAnnouncement: 'Welcome to Shadow Knight Game Zone',
   welcomeSubtitle: 'Instant 16:9 3D WebGL & Arcade Portal',
+  supportWhatsapp: SUPPORT_CONTACT.whatsappDisplay,
   whatsappSupportNumber: SUPPORT_CONTACT.whatsappDisplay,
   maintenanceMode: false,
   maintenanceMessage:
@@ -43,7 +38,13 @@ const DEFAULT_PORTAL_SETTINGS: PortalRemoteSettings = {
 export function sanitizeHttpsUrl(rawUrl: unknown): string | null {
   if (typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
-  if (trimmed.length < 8 || trimmed.length > 1024) return null;
+  if (trimmed.length < 4 || trimmed.length > 4096) return null;
+
+  // Allow safe root-relative local assets like /logo.png
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+    return trimmed;
+  }
+
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:') return null;
@@ -56,19 +57,19 @@ export function sanitizeHttpsUrl(rawUrl: unknown): string | null {
 async function resolveCloudStorageOrHttpsUrl(rawUrl: unknown): Promise<string | null> {
   if (typeof rawUrl !== 'string') return null;
   const trimmed = rawUrl.trim();
-  if (!trimmed || trimmed.length > 1024) return null;
+  if (!trimmed || trimmed.length > 4096) return null;
 
-  if (trimmed.startsWith('https://')) {
+  if (trimmed.startsWith('https://') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) {
     return sanitizeHttpsUrl(trimmed);
   }
 
-  // Reject unsafe schemes immediately
+  const lower = trimmed.toLowerCase();
   if (
-    trimmed.startsWith('javascript:') ||
-    trimmed.startsWith('data:') ||
-    trimmed.startsWith('blob:') ||
-    trimmed.startsWith('vbscript:') ||
-    trimmed.startsWith('http://')
+    lower.startsWith('javascript:') ||
+    lower.startsWith('data:') ||
+    lower.startsWith('blob:') ||
+    lower.startsWith('vbscript:') ||
+    lower.startsWith('http://')
   ) {
     return null;
   }
@@ -83,64 +84,113 @@ async function resolveCloudStorageOrHttpsUrl(rawUrl: unknown): Promise<string | 
   }
 }
 
-function normalizeTimestamp(value: unknown): string {
-  if (typeof value === 'string' && value.trim()) {
-    return value.trim();
-  }
+function extractTimestampMs(value: unknown): number {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return new Date(value).toISOString();
+    return value > 1e12 ? value : value * 1000;
   }
-  if (value && typeof value === 'object' && 'toDate' in value) {
-    const ts = value as Timestamp;
-    if (typeof ts.toDate === 'function') {
-      return ts.toDate().toISOString();
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Date.parse(value.trim());
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  if (value && typeof value === 'object') {
+    if ('toMillis' in value && typeof (value as Timestamp).toMillis === 'function') {
+      return (value as Timestamp).toMillis();
+    }
+    if ('toDate' in value && typeof (value as Timestamp).toDate === 'function') {
+      return (value as Timestamp).toDate().getTime();
+    }
+    if ('seconds' in value && typeof (value as { seconds?: unknown }).seconds === 'number') {
+      return (value as { seconds: number }).seconds * 1000;
     }
   }
-  return new Date().toISOString();
+  return 0;
 }
 
-function inferArtworkTheme(category: PublishedGameDoc['category']): GameArtworkTheme {
-  switch (category) {
-    case '3D Action':
-      return 'chrono-slayer';
-    case 'Racing & Drift':
-      return 'apex-drift';
-    case '2-Player':
-      return 'neon-duel';
-    case 'Arcade & Reflex':
-    default:
-      return 'reflex-arena';
+function normalizeTimestamp(value: unknown): string {
+  const ms = extractTimestampMs(value);
+  return ms > 0 ? new Date(ms).toISOString() : new Date(0).toISOString();
+}
+
+function inferArtworkTheme(category: string): GameArtworkTheme {
+  const lower = category.toLowerCase();
+  if (lower.includes('racing') || lower.includes('drift')) return 'apex-drift';
+  if (lower.includes('2-player') || lower.includes('multi') || lower.includes('duel')) {
+    return 'neon-duel';
   }
+  if (lower.includes('reflex') || lower.includes('arcade') || lower.includes('puzzle')) {
+    return 'reflex-arena';
+  }
+  if (lower.includes('surviv')) return 'void-survivor';
+  return 'chrono-slayer';
+}
+
+function looksLikeApkUrl(url: string): boolean {
+  return /\.apk(?:$|\?|#|&)/i.test(url);
+}
+
+function resolveAspectRatio(data: Record<string, unknown>): '9:16' | '16:9' {
+  const rawAspect =
+    typeof data.aspectRatio === 'string' ? data.aspectRatio.trim().toLowerCase() : '';
+  const rawOrient =
+    typeof data.orientation === 'string' ? data.orientation.trim().toLowerCase() : '';
+  const rawLayout =
+    typeof data.screenMode === 'string' ? data.screenMode.trim().toLowerCase() : '';
+
+  if (
+    rawAspect.includes('9:16') ||
+    rawAspect.includes('portrait') ||
+    rawOrient.includes('9:16') ||
+    rawOrient.includes('portrait') ||
+    rawLayout.includes('9:16') ||
+    rawLayout.includes('portrait') ||
+    data.isPortraitOnly === true ||
+    data.isLandscapeOnly === false
+  ) {
+    return '9:16';
+  }
+  return '16:9';
 }
 
 function toCloudGameMetadata(docData: PublishedGameDoc): GameMetadata {
+  const hasWebBundle = Boolean(docData.gameBundleUrl && !looksLikeApkUrl(docData.gameBundleUrl));
+  const versionSuffix = docData.versionName ? ` · ${docData.versionName}` : '';
+  const aspectRatio: '9:16' | '16:9' =
+    docData.aspectRatio === '9:16' || docData.isLandscapeOnly === false ? '9:16' : '16:9';
+  const orientationLabel = aspectRatio === '9:16' ? '9:16 Portrait' : '16:9 Landscape';
+
   return {
     id: docData.id,
     title: docData.title,
-    subtitle: docData.subtitle || `By ${docData.creatorStudio}`,
+    subtitle: docData.subtitle || `By ${docData.creatorStudio}${versionSuffix}`,
     description:
       docData.description ||
-      `Verified creator release by ${docData.creatorStudio}. Play directly in 16:9 Landscape mode and earn portal XP.`,
+      `Official release by ${docData.creatorStudio}. Play directly in ${orientationLabel} mode on Shadow Knight Game Zone.`,
     category: docData.category,
-    status: 'playable',
+    status: hasWebBundle ? 'playable' : 'coming-soon',
     isCommunityGame: true,
+    isSpotlight: Boolean(docData.isSpotlight),
+    isActive: docData.isActive !== false,
     creatorStudio: docData.creatorStudio,
     thumbnailUrl: docData.thumbnailUrl,
-    gameBundleUrl: docData.gameBundleUrl,
-    isLandscapeOnly: docData.isLandscapeOnly,
+    versionName: docData.versionName,
+    gameUrl: docData.gameUrl,
+    gameBundleUrl: hasWebBundle ? docData.gameBundleUrl : undefined,
+    isLandscapeOnly: aspectRatio === '16:9',
+    aspectRatio,
     legalRightsVerified: docData.legalRightsVerified,
     createdAt: docData.createdAt,
-    orientation: docData.isLandscapeOnly ? '16:9 Landscape' : '16:9 / Responsive',
-    players: docData.category === '2-Player' ? '2 Players' : '1 Player',
+    createdAtMs: docData.createdAtMs,
+    orientation: orientationLabel,
+    players: docData.category.toLowerCase().includes('2-player') ? '2 Players' : '1 Player',
     controlsSummary: 'Touch & Keyboard · Sandboxed WebGL / HTML5 Stage',
     artworkTheme: inferArtworkTheme(docData.category),
-    accentColor: docData.accentColor === 'crimson' ? 'crimson' : 'cyan',
-    releaseWindow: 'Live Cloud Drop',
+    accentColor: docData.isSpotlight || docData.accentColor === 'crimson' ? 'crimson' : 'cyan',
+    releaseWindow: docData.versionName || 'Live Release',
     rating:
       typeof docData.rating === 'number' && docData.rating >= 0 && docData.rating <= 5
         ? docData.rating
-        : 4.8,
-    activePlayersLabel: docData.activePlayersLabel || 'Creator Release',
+        : 4.9,
+    activePlayersLabel: docData.versionName || docData.activePlayersLabel || 'Live Release',
     xpRewardMultiplier:
       typeof docData.xpRewardMultiplier === 'number' &&
       docData.xpRewardMultiplier >= 0.5 &&
@@ -157,14 +207,7 @@ export function loadCachedCloudGames(): GameMetadata[] {
     const parsed = JSON.parse(raw) as PublishedGameDoc[];
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter(
-        (item) =>
-          item &&
-          typeof item.id === 'string' &&
-          typeof item.title === 'string' &&
-          item.legalRightsVerified === true &&
-          sanitizeHttpsUrl(item.gameBundleUrl) !== null
-      )
+      .filter((item) => item && typeof item.id === 'string' && typeof item.title === 'string')
       .map(toCloudGameMetadata);
   } catch {
     return [];
@@ -183,7 +226,7 @@ export function loadCachedPortalSettings(): PortalRemoteSettings {
   try {
     const raw = localStorage.getItem(PORTAL_SETTINGS_CACHE_KEY);
     if (!raw) return DEFAULT_PORTAL_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<PortalRemoteSettings>;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
     return normalizePortalSettings(parsed);
   } catch {
     return DEFAULT_PORTAL_SETTINGS;
@@ -198,7 +241,28 @@ function saveCachedPortalSettings(settings: PortalRemoteSettings): void {
   }
 }
 
+function normalizeSupportContact(rawValue: unknown): string {
+  if (typeof rawValue !== 'string') return DEFAULT_PORTAL_SETTINGS.supportWhatsapp;
+  const trimmed = rawValue.trim();
+  if (!trimmed) return DEFAULT_PORTAL_SETTINGS.supportWhatsapp;
+  if (trimmed.startsWith('https://wa.me/') || trimmed.startsWith('https://api.whatsapp.com/')) {
+    return trimmed.slice(0, 256);
+  }
+  if (/^\+?[0-9\s\-()]{6,24}$/.test(trimmed)) {
+    return trimmed.slice(0, 32);
+  }
+  return DEFAULT_PORTAL_SETTINGS.supportWhatsapp;
+}
+
 function normalizePortalSettings(raw: Record<string, unknown>): PortalRemoteSettings {
+  const hasAnnouncementBanner = typeof raw.announcementBanner === 'string';
+  const announcementBanner = hasAnnouncementBanner
+    ? (raw.announcementBanner as string).trim().slice(0, 240)
+    : typeof raw.welcomeAnnouncement === 'string' &&
+      raw.welcomeAnnouncement.trim() !== DEFAULT_PORTAL_SETTINGS.welcomeAnnouncement
+    ? raw.welcomeAnnouncement.trim().slice(0, 240)
+    : '';
+
   const welcomeAnnouncement =
     typeof raw.welcomeAnnouncement === 'string' && raw.welcomeAnnouncement.trim().length >= 2
       ? raw.welcomeAnnouncement.trim().slice(0, 140)
@@ -209,11 +273,7 @@ function normalizePortalSettings(raw: Record<string, unknown>): PortalRemoteSett
       ? raw.welcomeSubtitle.trim().slice(0, 200)
       : DEFAULT_PORTAL_SETTINGS.welcomeSubtitle;
 
-  const rawPhone =
-    typeof raw.whatsappSupportNumber === 'string' ? raw.whatsappSupportNumber.trim() : '';
-  const whatsappSupportNumber = /^\+?[0-9\s\-]{6,24}$/.test(rawPhone)
-    ? rawPhone.slice(0, 32)
-    : DEFAULT_PORTAL_SETTINGS.whatsappSupportNumber;
+  const supportWhatsapp = normalizeSupportContact(raw.supportWhatsapp ?? raw.whatsappSupportNumber);
 
   const maintenanceMode = Boolean(raw.maintenanceMode);
   const maintenanceMessage =
@@ -222,9 +282,11 @@ function normalizePortalSettings(raw: Record<string, unknown>): PortalRemoteSett
       : DEFAULT_PORTAL_SETTINGS.maintenanceMessage;
 
   return {
+    announcementBanner,
     welcomeAnnouncement,
     welcomeSubtitle,
-    whatsappSupportNumber,
+    supportWhatsapp,
+    whatsappSupportNumber: supportWhatsapp,
     maintenanceMode,
     maintenanceMessage,
     updatedAt: raw.updatedAt ? normalizeTimestamp(raw.updatedAt) : undefined,
@@ -237,7 +299,9 @@ export function mergeCatalogWithBuiltIn(
 ): GameMetadata[] {
   const seenIds = new Set(builtInGames.map((g) => g.id));
   const uniqueCloudGames = cloudGames.filter((g) => !seenIds.has(g.id));
-  return [...builtInGames, ...uniqueCloudGames];
+  const playableBuiltIn = builtInGames.filter((g) => g.status === 'playable');
+  const comingSoonBuiltIn = builtInGames.filter((g) => g.status !== 'playable');
+  return [...playableBuiltIn, ...uniqueCloudGames, ...comingSoonBuiltIn];
 }
 
 function isTransientConnectionError(error: unknown): boolean {
@@ -259,17 +323,14 @@ function isTransientConnectionError(error: unknown): boolean {
 export function subscribeToPublishedGames(
   onUpdate: (games: GameMetadata[]) => void
 ): () => void {
-  // Emit cached games immediately for zero-latency and offline PWA readiness
   const cached = loadCachedCloudGames();
   if (cached.length > 0) {
     onUpdate(cached);
   }
 
   const publishedPath = 'published_games';
-  const gamesQuery = query(
-    collection(db, publishedPath),
-    where('legalRightsVerified', '==', true)
-  );
+  // Query only by isActive == true and sort by createdAt in JS so no composite index is required
+  const gamesQuery = query(collection(db, publishedPath), where('isActive', '==', true));
 
   let active = true;
   let unsubscribeSnapshot: (() => void) | null = null;
@@ -286,28 +347,39 @@ export function subscribeToPublishedGames(
             snapshot.docs.map(async (snap) => {
               const data = snap.data() as Record<string, unknown>;
               const id =
-                typeof data.id === 'string' && /^[a-zA-Z0-9_\-]+$/.test(data.id)
-                  ? data.id
+                typeof data.id === 'string' && data.id.trim().length > 0
+                  ? data.id.trim()
                   : snap.id;
               const title =
-                typeof data.title === 'string' ? data.title.trim().slice(0, 80) : '';
+                typeof data.title === 'string' ? data.title.trim().slice(0, 100) : '';
+              if (!title || data.isActive !== true) return null;
+
               const creatorStudio =
-                typeof data.creatorStudio === 'string'
+                typeof data.creatorStudio === 'string' && data.creatorStudio.trim()
                   ? data.creatorStudio.trim().slice(0, 80)
-                  : 'Verified Creator';
-              const category = VALID_CATEGORIES.has(data.category as PublishedGameDoc['category'])
-                ? (data.category as PublishedGameDoc['category'])
-                : 'Arcade & Reflex';
+                  : 'Shadow Knight Studio';
 
-              const legalRightsVerified = data.legalRightsVerified === true;
-              if (!title || !legalRightsVerified) return null;
+              const category =
+                typeof data.category === 'string' && data.category.trim()
+                  ? data.category.trim().slice(0, 48)
+                  : '3D Action';
 
-              const [bundleUrl, thumbUrl] = await Promise.all([
+              const versionName =
+                typeof data.versionName === 'string' && data.versionName.trim()
+                  ? data.versionName.trim().slice(0, 32)
+                  : undefined;
+
+              const [gameUrl, bundleUrl, thumbUrl] = await Promise.all([
+                resolveCloudStorageOrHttpsUrl(data.gameUrl),
                 resolveCloudStorageOrHttpsUrl(data.gameBundleUrl),
                 resolveCloudStorageOrHttpsUrl(data.thumbnailUrl),
               ]);
 
-              if (!bundleUrl) return null;
+              const effectiveBundleUrl =
+                bundleUrl || (gameUrl && !looksLikeApkUrl(gameUrl) ? gameUrl : undefined);
+
+              const createdAtMs = extractTimestampMs(data.createdAt);
+              const aspectRatio = resolveAspectRatio(data);
 
               const normalizedDoc: PublishedGameDoc = {
                 id,
@@ -315,17 +387,22 @@ export function subscribeToPublishedGames(
                 creatorStudio,
                 category,
                 subtitle:
-                  typeof data.subtitle === 'string' ? data.subtitle.trim().slice(0, 100) : undefined,
+                  typeof data.subtitle === 'string' ? data.subtitle.trim().slice(0, 120) : undefined,
                 description:
                   typeof data.description === 'string'
                     ? data.description.trim().slice(0, 500)
                     : undefined,
                 thumbnailUrl: thumbUrl || '',
-                gameBundleUrl: bundleUrl,
-                isLandscapeOnly: data.isLandscapeOnly !== false,
-                legalRightsVerified: true,
+                versionName,
+                isSpotlight: data.isSpotlight === true,
+                isActive: true,
+                gameUrl: gameUrl || undefined,
+                gameBundleUrl: effectiveBundleUrl,
+                isLandscapeOnly: aspectRatio === '16:9',
+                aspectRatio,
+                legalRightsVerified: data.legalRightsVerified === true,
                 accentColor: data.accentColor === 'crimson' ? 'crimson' : 'cyan',
-                rating: typeof data.rating === 'number' ? data.rating : 4.8,
+                rating: typeof data.rating === 'number' ? data.rating : 4.9,
                 activePlayersLabel:
                   typeof data.activePlayersLabel === 'string'
                     ? data.activePlayersLabel.trim().slice(0, 40)
@@ -333,6 +410,7 @@ export function subscribeToPublishedGames(
                 xpRewardMultiplier:
                   typeof data.xpRewardMultiplier === 'number' ? data.xpRewardMultiplier : 1.5,
                 createdAt: normalizeTimestamp(data.createdAt),
+                createdAtMs,
               };
 
               return normalizedDoc;
@@ -343,7 +421,7 @@ export function subscribeToPublishedGames(
 
           const validDocs = resolvedDocs
             .filter((item): item is PublishedGameDoc => item !== null)
-            .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+            .sort((a, b) => b.createdAtMs - a.createdAtMs);
 
           saveCachedCloudGames(validDocs);
           onUpdate(validDocs.map(toCloudGameMetadata));

@@ -42,21 +42,26 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
 }) => {
   const [tagInput, setTagInput] = useState(profile.gamerTag);
   const [savedToast, setSavedToast] = useState(false);
-  const [boardMode, setBoardMode] = useState<'global' | 'local'>('global');
+  const [boardMode, setBoardMode] = useState<'global' | 'local'>(() =>
+    currentUser ? 'global' : 'local'
+  );
   const [gameFilter, setGameFilter] = useState<string>('all');
 
   useEffect(() => {
     setTagInput(profile.gamerTag);
   }, [profile.gamerTag]);
 
+  useEffect(() => {
+    if (currentUser) {
+      setBoardMode('global');
+    }
+  }, [currentUser]);
+
   if (!isOpen) return null;
 
   const levelInfo = getLevelFromXp(profile.xp);
-  const activeRows = (boardMode === 'global' && globalLeaderboard.length > 0
-    ? globalLeaderboard
-    : boardMode === 'local'
-    ? localLeaderboard
-    : globalLeaderboard
+  const activeRows = (
+    boardMode === 'global' ? globalLeaderboard : localLeaderboard
   ).filter((entry) => gameFilter === 'all' || entry.gameId === gameFilter);
 
   const topScore = activeRows[0]?.score ?? 0;
@@ -251,15 +256,12 @@ export const LeaderboardModal: React.FC<LeaderboardModalProps> = ({
                 >
                   <option value="all">All Games</option>
                   <option value="chrono-slayer-3d">Chrono Slayer 3D</option>
-                  <option value="shadow-reflex-arena">Shadow Reflex Arena</option>
                 </select>
 
                 <a
                   href={buildWhatsAppChallengeUrl(
                     'Chrono Slayer 3D',
-                    profile.highScores['chrono-slayer-3d'] ||
-                      profile.highScores['shadow-reflex-arena'] ||
-                      topScore
+                    profile.highScores['chrono-slayer-3d'] || topScore
                   )}
                   target="_blank"
                   rel="noopener noreferrer"

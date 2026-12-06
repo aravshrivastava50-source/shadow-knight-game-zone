@@ -1,5 +1,5 @@
 import React from 'react';
-import { Search, X } from 'lucide-react';
+import { Megaphone, Search, X } from 'lucide-react';
 import type { GameCategory, PlayerProfile, PortalRemoteSettings } from '../types';
 import { BrandLogo } from './BrandLogo';
 
@@ -10,7 +10,6 @@ export const PORTAL_CATEGORIES: GameCategory[] = [
   'Arcade & Reflex',
   '2-Player',
   'Community & Creator Games',
-  'Coming Soon',
 ];
 
 interface PortalWelcomeBannerProps {
@@ -34,8 +33,24 @@ export const PortalWelcomeBanner: React.FC<PortalWelcomeBannerProps> = ({
   onSelectCategory,
   onSearchChange,
 }) => {
+  const liveAnnouncement = remoteSettings.announcementBanner.trim();
+
   return (
-    <section id="portal-banner" className="mx-auto max-w-7xl px-4 sm:px-6 pt-4 pb-3">
+    <section id="portal-banner" className="mx-auto max-w-7xl px-4 sm:px-6 pt-4 pb-3 space-y-3">
+      {liveAnnouncement && (
+        <div
+          role="status"
+          className="rounded-xl bg-gradient-to-r from-[#FF1E42]/20 via-[#120B24] to-[#00F0FF]/20 border border-[#00F0FF]/40 px-4 py-2.5 flex items-center gap-3 shadow-md shadow-[#00F0FF]/10"
+        >
+          <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-[#FF1E42] text-white shrink-0">
+            <Megaphone className="w-4 h-4" />
+          </span>
+          <p className="text-xs sm:text-sm font-semibold text-white leading-snug">
+            {liveAnnouncement}
+          </p>
+        </div>
+      )}
+
       <div className="rounded-2xl bg-gradient-to-r from-[#120B24] via-[#170F2E] to-[#120B24] border border-[#00F0FF]/30 px-4 sm:px-6 py-4 shadow-xl shadow-[#00F0FF]/8">
         {/* Top Row: Brand Emblem + Welcome Headline + Instant Search */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">

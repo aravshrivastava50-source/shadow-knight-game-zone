@@ -40,11 +40,8 @@ export function triggerViewportResize(): void {
   });
 }
 
-/**
- * Triggers document.documentElement.requestFullscreen() combined with
- * screen.orientation.lock('landscape') for 16:9 mobile arcade gameplay.
- */
-export async function enterLandscapeFullscreen(
+export async function enterStageFullscreen(
+  orientationMode: 'landscape' | 'portrait',
   targetEl?: HTMLElement | null
 ): Promise<{ fullscreen: boolean; orientationLocked: boolean }> {
   let fullscreen = false;
@@ -78,15 +75,35 @@ export async function enterLandscapeFullscreen(
   try {
     const orientation = window.screen?.orientation as OrientationWithOptionalLock | undefined;
     if (orientation?.lock) {
-      await orientation.lock('landscape');
+      await orientation.lock(orientationMode);
       orientationLocked = true;
     }
   } catch {
-    // Browsers with auto-rotate off or iOS Safari reject orientation.lock; CSS Force-Landscape handles fallback
+    // Browsers with auto-rotate off or iOS Safari reject orientation.lock
   }
 
   triggerViewportResize();
   return { fullscreen, orientationLocked };
+}
+
+/**
+ * Triggers document.documentElement.requestFullscreen() combined with
+ * screen.orientation.lock('landscape') for 16:9 mobile arcade gameplay.
+ */
+export async function enterLandscapeFullscreen(
+  targetEl?: HTMLElement | null
+): Promise<{ fullscreen: boolean; orientationLocked: boolean }> {
+  return enterStageFullscreen('landscape', targetEl);
+}
+
+/**
+ * Triggers document.documentElement.requestFullscreen() combined with
+ * screen.orientation.lock('portrait') for 9:16 vertical arcade gameplay.
+ */
+export async function enterPortraitFullscreen(
+  targetEl?: HTMLElement | null
+): Promise<{ fullscreen: boolean; orientationLocked: boolean }> {
+  return enterStageFullscreen('portrait', targetEl);
 }
 
 /**

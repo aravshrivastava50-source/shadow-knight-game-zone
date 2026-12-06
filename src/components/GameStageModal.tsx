@@ -12,6 +12,7 @@ import {
 import type { GameMetadata, GameSessionResult, PlayerProfile } from '../types';
 import {
   enterLandscapeFullscreen,
+  enterPortraitFullscreen,
   exitLandscapeFullscreen,
   isFullscreenActive,
   isLandscapeViewport,
@@ -53,10 +54,17 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
     height: typeof window !== 'undefined' ? window.visualViewport?.height || window.innerHeight : 844,
   }));
 
+  const isPortraitGame = Boolean(
+    game &&
+      (game.aspectRatio === '9:16' ||
+        game.orientation === '9:16 Portrait' ||
+        game.isLandscapeOnly === false)
+  );
+
   useEffect(() => {
     if (!game) return;
 
-    setBypassRotatePrompt(false);
+    setBypassRotatePrompt(isPortraitGame);
     setForceLandscapeCSS(false);
 
     const landscapeMedia = window.matchMedia('(orientation: landscape)');
@@ -72,8 +80,7 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
       setIsPortraitMobile(portraitMobileNow);
       setIsFullscreen(isFullscreenActive());
 
-      // Automatically dismiss Rotate overlay & CSS rotation if user physically rotates phone to landscape
-      if (landscapeNow) {
+      if (isPortraitGame || landscapeNow) {
         setBypassRotatePrompt(true);
         setForceLandscapeCSS(false);
       }
@@ -81,10 +88,10 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
     };
 
     syncViewportState();
-    // Trigger document.documentElement.requestFullscreen() + screen.orientation.lock('landscape') on launch
-    void enterLandscapeFullscreen(document.documentElement).then((res) => {
+    const enterFn = isPortraitGame ? enterPortraitFullscreen : enterLandscapeFullscreen;
+    void enterFn(document.documentElement).then((res) => {
       setIsFullscreen(isFullscreenActive());
-      if (res.orientationLocked) {
+      if (res.orientationLocked || isPortraitGame) {
         setBypassRotatePrompt(true);
       }
       syncViewportState();
@@ -113,7 +120,7 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
       window.removeEventListener('keydown', handleEsc);
       void exitLandscapeFullscreen();
     };
-  }, [game, onClose]);
+  }, [game, isPortraitGame, onClose]);
 
   useEffect(() => {
     if (!game) return;
@@ -128,11 +135,13 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
   const ActiveGameComponent = game.component;
   const bestScore = profile.highScores[game.id] ?? 0;
   const isPreRegistered = profile.preRegisteredIds.includes(game.id);
-  const applyCssRotation = forceLandscapeCSS && isPortraitMobile;
+  const applyCssRotation = !isPortraitGame && forceLandscapeCSS && isPortraitMobile;
 
   const handleToggleFullscreen = async () => {
     if (isFullscreenActive()) {
       await exitLandscapeFullscreen();
+    } else if (isPortraitGame) {
+      await enterPortraitFullscreen(document.documentElement);
     } else {
       await enterLandscapeFullscreen(document.documentElement);
     }
@@ -143,7 +152,6 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
   const handleEnableLandscape = async () => {
     const res = await enterLandscapeFullscreen(document.documentElement);
     setIsFullscreen(isFullscreenActive());
-    // If browser blocked native orientation lock or phone stays portrait, engage rock-solid CSS Force-Landscape
     if (!res.orientationLocked && !isLandscapeViewport()) {
       setForceLandscapeCSS(true);
     }
@@ -196,6 +204,9 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
           <span className="font-display text-xs sm:text-sm font-bold text-white truncate">
             {game.title}
           </span>
+          <span className="hidden sm:inline-flex items-center rounded-md bg-white/8 border border-white/15 px-2 py-0.5 text-[11px] font-mono-nums text-[#00F0FF] shrink-0">
+            {isPortraitGame ? '9:16' : '16:9'}
+          </span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -203,7 +214,7 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
             © 2026 Shadow Knight Game Zone. All Rights Reserved.
           </span>
 
-          {isPortraitMobile && (
+          {!isPortraitGame && isPortraitMobile && (
             <button
               type="button"
               onClick={() => {
@@ -233,11 +244,15 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
         </div>
       </div>
 
-      {/* Main 16:9 Stage Viewport */}
+      {/* Main Stage Viewport (9:16 Portrait or 16:9 Landscape per game config) */}
       <div className="relative flex-1 flex items-center justify-center bg-[#07070F] p-1 sm:p-3 overflow-hidden">
         <div
           className={`relative ${
-            applyCssRotation ? 'w-full h-full' : 'w-full max-w-6xl aspect-video max-h-full'
+            applyCssRotation
+              ? 'w-full h-full'
+              : isPortraitGame
+              ? 'w-full max-w-[min(100%,calc((100dvh-84px)*9/16))] aspect-[9/16] max-h-full'
+              : 'w-full max-w-6xl aspect-video max-h-full'
           } rounded-xl overflow-hidden border border-white/10 bg-[#0A0817] shadow-2xl`}
         >
           {ActiveGameComponent ? (
@@ -265,7 +280,7 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
               onExit={handleExitToHome}
             />
           ) : (
-            /* Interactive 16:9 Upcoming Game Preview Stage */
+            /* Interactive 16:9 Upcoming / Info Game Preview Stage */
             <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
               <GameArtwork theme={game.artworkTheme} title={game.title} className="absolute inset-0" />
               <div className="absolute inset-0 bg-[#07070F]/78" />
@@ -339,8 +354,8 @@ export const GameStageModal: React.FC<GameStageModalProps> = ({
           )}
         </div>
 
-        {/* Smart Mobile Portrait "Rotate Phone Horizontally" Overlay */}
-        {isPortraitMobile && !bypassRotatePrompt && !applyCssRotation && (
+        {/* Smart Mobile Portrait "Rotate Phone Horizontally" Overlay (only for 16:9 games) */}
+        {!isPortraitGame && isPortraitMobile && !bypassRotatePrompt && !applyCssRotation && (
           <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#07070F]/95 p-6 text-center">
             <div className="max-w-xs w-full rounded-2xl bg-[#120B24] border border-[#00F0FF]/45 p-6 shadow-2xl">
               <div className="mx-auto w-14 h-14 rounded-2xl bg-[#00F0FF]/12 border border-[#00F0FF]/40 flex items-center justify-center">

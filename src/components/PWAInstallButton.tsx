@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Download, Share, X } from 'lucide-react';
+import { Share, Smartphone, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
 export const PWAInstallButton: React.FC = () => {
@@ -17,7 +17,7 @@ export const PWAInstallButton: React.FC = () => {
         onClick={() => void install()}
         className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-[#00F0FF]/55 bg-[#00F0FF]/12 px-5 py-2.5 text-sm font-bold text-[#00F0FF] hover:bg-[#00F0FF]/22 transition whitespace-nowrap shrink-0 cursor-pointer"
       >
-        <Download className="w-4 h-4" />
+        <Smartphone className="w-4 h-4" />
         <span>Install App</span>
       </button>
     );
@@ -31,7 +31,7 @@ export const PWAInstallButton: React.FC = () => {
           onClick={() => setShowIOSGuide(true)}
           className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/8 px-4 py-2.5 text-sm font-bold text-slate-100 hover:border-[#00F0FF]/50 transition whitespace-nowrap shrink-0 cursor-pointer"
         >
-          <Download className="w-4 h-4 text-[#00F0FF]" />
+          <Smartphone className="w-4 h-4 text-[#00F0FF]" />
           <span>Install</span>
         </button>
 

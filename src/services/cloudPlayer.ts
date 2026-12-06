@@ -210,6 +210,11 @@ export function subscribeToGlobalLeaderboard(
   currentUid?: string | null,
   gameFilter?: string
 ): () => void {
+  if (!currentUid) {
+    onUpdate([]);
+    return () => {};
+  }
+
   const leaderboardPath = 'leaderboard';
   const baseCol = collection(db, leaderboardPath);
   const leaderboardQuery =
@@ -238,9 +243,9 @@ export function subscribeToGlobalLeaderboard(
           uid: typeof data.uid === 'string' ? data.uid : undefined,
           gamerTag:
             typeof data.gamerTag === 'string' ? data.gamerTag : 'ShadowKnight',
-          gameId: typeof data.gameId === 'string' ? data.gameId : 'shadow-reflex-arena',
+          gameId: typeof data.gameId === 'string' ? data.gameId : 'chrono-slayer-3d',
           gameTitle:
-            typeof data.gameTitle === 'string' ? data.gameTitle : 'Shadow Reflex Arena',
+            typeof data.gameTitle === 'string' ? data.gameTitle : 'Chrono Slayer 3D',
           score: typeof data.score === 'number' ? data.score : 0,
           maxCombo: typeof data.maxCombo === 'number' ? data.maxCombo : 1,
           accuracy: typeof data.accuracy === 'number' ? data.accuracy : undefined,
@@ -268,11 +273,15 @@ export async function saveOwnerPortalSettings(
 ): Promise<void> {
   const configPath = 'portal_settings/config';
   const configRef = doc(db, 'portal_settings', 'config');
+  const supportValue = (settings.supportWhatsapp || settings.whatsappSupportNumber).trim().slice(0, 128);
+  const bannerValue = settings.announcementBanner.trim().slice(0, 240);
 
   const payload = {
+    announcementBanner: bannerValue,
     welcomeAnnouncement: settings.welcomeAnnouncement.trim().slice(0, 140),
     welcomeSubtitle: settings.welcomeSubtitle.trim().slice(0, 200),
-    whatsappSupportNumber: settings.whatsappSupportNumber.trim().slice(0, 32),
+    supportWhatsapp: supportValue,
+    whatsappSupportNumber: supportValue,
     maintenanceMode: Boolean(settings.maintenanceMode),
     maintenanceMessage: settings.maintenanceMessage.trim().slice(0, 300),
     updatedByUid: uid,
@@ -300,6 +309,8 @@ export interface PublishCloudGameInput {
   description: string;
   thumbnailUrl: string;
   gameBundleUrl: string;
+  versionName?: string;
+  isSpotlight?: boolean;
   isLandscapeOnly: boolean;
   accentColor: 'crimson' | 'cyan';
   xpRewardMultiplier: number;
@@ -338,7 +349,13 @@ export async function publishOwnerCloudGame(
       subtitle: input.subtitle.trim().slice(0, 100),
       description: input.description.trim().slice(0, 500),
       thumbnailUrl: safeThumb,
+      versionName: (input.versionName || 'v1.0.0').trim().slice(0, 32),
+      isSpotlight: Boolean(input.isSpotlight),
+      isActive: true,
+      gameUrl: safeBundle,
       gameBundleUrl: safeBundle,
+      aspectRatio: input.isLandscapeOnly ? '16:9' : '9:16',
+      orientation: input.isLandscapeOnly ? '16:9 Landscape' : '9:16 Portrait',
       isLandscapeOnly: Boolean(input.isLandscapeOnly),
       legalRightsVerified: true,
       accentColor: input.accentColor,

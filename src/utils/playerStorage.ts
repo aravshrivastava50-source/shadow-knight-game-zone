@@ -49,8 +49,8 @@ const SEED_LEADERBOARD: LeaderboardEntry[] = [
   {
     id: 'seed-1',
     gamerTag: 'VoidValkyrie',
-    gameId: 'shadow-reflex-arena',
-    gameTitle: 'Shadow Reflex Arena',
+    gameId: 'chrono-slayer-3d',
+    gameTitle: 'Chrono Slayer 3D',
     score: 2840,
     maxCombo: 18,
     recordedAt: '2026-11-23',
@@ -58,26 +58,26 @@ const SEED_LEADERBOARD: LeaderboardEntry[] = [
   {
     id: 'seed-2',
     gamerTag: 'CrimsonBladeX',
-    gameId: 'shadow-reflex-arena',
-    gameTitle: 'Shadow Reflex Arena',
+    gameId: 'chrono-slayer-3d',
+    gameTitle: 'Chrono Slayer 3D',
     score: 2190,
     maxCombo: 14,
     recordedAt: '2026-11-22',
   },
   {
     id: 'seed-3',
-    gamerTag: 'NeonPhantom99',
-    gameId: 'shadow-reflex-arena',
-    gameTitle: 'Shadow Reflex Arena',
+    gamerTag: 'ChronoKnight99',
+    gameId: 'chrono-slayer-3d',
+    gameTitle: 'Chrono Slayer 3D',
     score: 1650,
     maxCombo: 11,
     recordedAt: '2026-11-22',
   },
   {
     id: 'seed-4',
-    gamerTag: 'ApexStriker',
-    gameId: 'shadow-reflex-arena',
-    gameTitle: 'Shadow Reflex Arena',
+    gamerTag: 'ShadowStriker',
+    gameId: 'chrono-slayer-3d',
+    gameTitle: 'Chrono Slayer 3D',
     score: 1120,
     maxCombo: 8,
     recordedAt: '2026-11-21',
@@ -177,7 +177,12 @@ export function loadLeaderboard(): LeaderboardEntry[] {
     if (!Array.isArray(parsed) || parsed.length === 0) {
       return SEED_LEADERBOARD;
     }
-    return [...parsed].sort((a, b) => b.score - a.score).slice(0, 20);
+    const filtered = parsed.filter((entry) => entry.gameId !== 'shadow-reflex-arena');
+    if (filtered.length === 0) {
+      localStorage.setItem(LEADERBOARD_STORAGE_KEY, JSON.stringify(SEED_LEADERBOARD));
+      return SEED_LEADERBOARD;
+    }
+    return [...filtered].sort((a, b) => b.score - a.score).slice(0, 20);
   } catch {
     return SEED_LEADERBOARD;
   }

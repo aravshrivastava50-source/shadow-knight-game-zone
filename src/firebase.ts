@@ -1,34 +1,20 @@
-import { initializeApp } from 'firebase/app';
+import { getApp, getApps, initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import {
-  doc,
-  getDocFromServer,
-  getFirestore,
-  initializeFirestore,
-  memoryLocalCache,
-} from 'firebase/firestore';
+import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import firebaseConfig from '../firebase-applet-config.json';
 
-const app = initializeApp(firebaseConfig);
+export const firebaseConfig = {
+  apiKey: 'AIzaSyCBzZtzOy-AtoH2TAHe1wha7gH6VMjNxlk',
+  authDomain: 'galvanized-limiter-c6gf7.firebaseapp.com',
+  projectId: 'galvanized-limiter-c6gf7',
+  storageBucket: 'galvanized-limiter-c6gf7.firebasestorage.app',
+  messagingSenderId: '72303997782',
+  appId: '1:72303997782:web:8fb5a6b12f2aaa78f19cf7',
+  firestoreDatabaseId: 'ai-studio-e93fafff-6b79-4efe-8368-a726294fb862',
+} as const;
 
-function createFirestoreInstance() {
-  try {
-    return initializeFirestore(
-      app,
-      {
-        experimentalForceLongPolling: true,
-        experimentalLongPollingOptions: { timeoutSeconds: 25 },
-        localCache: memoryLocalCache(),
-      },
-      firebaseConfig.firestoreDatabaseId
-    );
-  } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
-  }
-}
-
-export const db = createFirestoreInstance();
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const storage = getStorage(app);
 export const auth = getAuth(app);
 
@@ -108,7 +94,6 @@ export async function testConnection(): Promise<boolean> {
     ) {
       return false;
     }
-    // Reaching server (even with permission-denied on test/connection) confirms online connectivity
     return true;
   }
 }
@@ -117,8 +102,12 @@ if (typeof window !== 'undefined') {
   if (typeof navigator === 'undefined' || navigator.onLine) {
     void testConnection();
   } else {
-    window.addEventListener('online', () => {
-      void testConnection();
-    }, { once: true });
+    window.addEventListener(
+      'online',
+      () => {
+        void testConnection();
+      },
+      { once: true }
+    );
   }
 }

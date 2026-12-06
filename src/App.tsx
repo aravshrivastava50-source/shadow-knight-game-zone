@@ -64,6 +64,7 @@ function PortalShell() {
   );
   const [globalLeaderboard, setGlobalLeaderboard] = useState<LeaderboardEntry[]>([]);
   const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
 
   const [cloudGames, setCloudGames] = useState<GameMetadata[]>(() => loadCachedCloudGames());
@@ -100,6 +101,7 @@ function PortalShell() {
   useEffect(() => {
     const unsubAuth = subscribeToAuthState((user) => {
       setCurrentUser(user);
+      setAuthReady(true);
       if (user) {
         const localNow = loadPlayerProfile();
         void syncAndMergePlayerProfile(user, localNow)
@@ -114,14 +116,17 @@ function PortalShell() {
     return () => unsubAuth();
   }, []);
 
-  // Live Global Cloud Leaderboard listener
+  // Live Global Cloud Leaderboard listener (only when authenticated and Rankings modal is open)
   useEffect(() => {
+    if (!authReady || !currentUser?.uid || !leaderboardOpen) {
+      return;
+    }
     const unsubBoard = subscribeToGlobalLeaderboard(
       (entries) => setGlobalLeaderboard(entries),
-      currentUser?.uid
+      currentUser.uid
     );
     return () => unsubBoard();
-  }, [currentUser?.uid]);
+  }, [authReady, currentUser?.uid, leaderboardOpen]);
 
   const mergedCatalog = useMemo(
     () => mergeCatalogWithBuiltIn(GAMES_REGISTRY, cloudGames),
@@ -290,14 +295,16 @@ function PortalShell() {
             <a
               href={buildSupportWhatsAppUrl(
                 'Hello Shadow Knight Game Zone Team, checking status during arena maintenance.',
-                remoteSettings.whatsappSupportNumber
+                remoteSettings.supportWhatsapp || remoteSettings.whatsappSupportNumber
               )}
               target="_blank"
               rel="noopener noreferrer"
               className="min-h-[42px] inline-flex items-center gap-2 rounded-xl bg-[#16A34A] hover:bg-[#15803D] px-5 py-2 text-xs font-bold text-white transition"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>Contact Support ({remoteSettings.whatsappSupportNumber})</span>
+              <span>
+                Contact Support ({remoteSettings.supportWhatsapp || remoteSettings.whatsappSupportNumber})
+              </span>
             </a>
           </div>
           <p className="mt-5 text-xs text-slate-400">
@@ -459,7 +466,9 @@ function PortalShell() {
 
       <SupportContactModal
         isOpen={supportOpen}
-        whatsappSupportNumber={remoteSettings.whatsappSupportNumber}
+        whatsappSupportNumber={
+          remoteSettings.supportWhatsapp || remoteSettings.whatsappSupportNumber
+        }
         onClose={() => setSupportOpen(false)}
       />
 

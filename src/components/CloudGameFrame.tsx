@@ -237,7 +237,7 @@ export const CloudGameFrame: React.FC<CloudGameFrameProps> = ({
             Loading {gameTitle}...
           </h3>
           <p className="mt-1 text-xs text-slate-400">
-            Initializing sandboxed 16:9 Landscape Cloud Stage
+            Initializing sandboxed Cloud Game Stage
           </p>
         </div>
       )}

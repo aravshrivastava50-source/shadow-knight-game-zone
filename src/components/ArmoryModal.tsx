@@ -58,7 +58,7 @@ export const ArmoryModal: React.FC<ArmoryModalProps> = ({
             <div className="flex items-center justify-between gap-2 mb-3">
               <h3 className="font-display text-sm sm:text-base font-bold text-white flex items-center gap-2">
                 <Sparkles className="w-4 h-4 text-[#00F0FF]" />
-                <span>Blade &amp; Armor Skins (Chrono Slayer 3D + Reflex Trail)</span>
+                <span>Blade &amp; Armor Skins (Chrono Slayer 3D)</span>
               </h3>
             </div>
 
