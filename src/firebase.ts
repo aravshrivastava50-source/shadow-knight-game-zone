@@ -9,12 +9,11 @@ export const firebaseConfig = {
   projectId: 'galvanized-limiter-c6gf7',
   storageBucket: 'galvanized-limiter-c6gf7.firebasestorage.app',
   messagingSenderId: '72303997782',
-  appId: '1:72303997782:web:8fb5a6b12f2aaa78f19cf7',
-  firestoreDatabaseId: 'ai-studio-e93fafff-6b79-4efe-8368-a726294fb862',
+  appId: '1:72303997782:web:1d891c5d88f8e559f19cf7',
 } as const;
 
 const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = getFirestore(app);
 export const storage = getStorage(app);
 export const auth = getAuth(app);
 

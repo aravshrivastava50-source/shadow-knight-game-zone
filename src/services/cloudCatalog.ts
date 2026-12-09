@@ -21,8 +21,8 @@ import type {
   PublishedGameDoc,
 } from '../types';
 
-const CLOUD_GAMES_CACHE_KEY = 'skgz_cloud_games_cache_v2';
-const PORTAL_SETTINGS_CACHE_KEY = 'skgz_portal_settings_cache_v2';
+const CLOUD_GAMES_CACHE_KEY = 'skgz_cloud_games_cache_v3';
+const PORTAL_SETTINGS_CACHE_KEY = 'skgz_portal_settings_cache_v3';
 
 const DEFAULT_PORTAL_SETTINGS: PortalRemoteSettings = {
   announcementBanner: '',
